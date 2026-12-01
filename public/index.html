@@ -131,6 +131,7 @@ dialog h2{margin:0}
 .acts{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:4px}
 .acts .sp{margin-right:auto}
 .ferr{min-height:0}
+.chk{display:flex;gap:10px;align-items:flex-start;font-weight:500;margin:0}.chk input{width:20px;height:20px;min-height:0;margin-top:2px;flex:none}
 @media(max-width:860px){.zone{grid-template-columns:minmax(0,1fr)}.filters{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.filters>:first-child{grid-column:1/-1}}
 @media(max-width:600px){.stacks{grid-template-columns:repeat(4,minmax(0,1fr))}table{font-size:13px}th,td{padding:6px 4px}.grid2{grid-template-columns:minmax(0,1fr)}}
 @media(prefers-reduced-motion:no-preference){.c,.st{transition:box-shadow .15s,background-color .15s}}
@@ -191,7 +192,7 @@ dialog h2{margin:0}
 <div><label for="fq">Buscar</label><input id="fq" type="search" placeholder="IP, hostname, MAC, função, responsável…" autocomplete="off"></div>
 <div><label for="fl">Camada</label><select id="fl"><option value="">Todas</option><option value="inf">Infraestrutura</option><option value="svc">Serviços</option><option value="usr">Usuários</option></select></div>
 <div><label for="fs">Status</label><select id="fs"><option value="">Todos</option><option>ativo</option><option>reservado</option><option>desativado</option></select></div>
-<button class="btn" id="bNew" type="button">Novo host</button>
+<div class="row"><button class="btn ghost" id="bLink" type="button" hidden></button><button class="btn" id="bNew" type="button">Novo host</button></div>
 </div>
 <div class="scroll"><table><thead><tr><th>IP</th><th>Hostname</th><th>Função</th><th>VLAN</th><th>MAC</th><th>Responsável</th><th>Status</th><th>Atualizado</th></tr></thead><tbody id="invb"></tbody></table></div>
 </div>
@@ -247,6 +248,7 @@ dialog h2{margin:0}
 <div><label for="h_status">Status</label><select id="h_status" name="status"><option>ativo</option><option>reservado</option><option>desativado</option></select></div>
 </div>
 <div><label for="h_notas">Notas</label><textarea id="h_notas" name="notas"></textarea></div>
+<label class="chk" id="h_ger_w" hidden><input type="checkbox" id="h_ger" checked> <span id="h_ger_t"></span></label>
 <p class="bad ferr" id="h_err" role="alert"></p>
 <div class="acts"><button class="btn danger sp" type="button" id="h_del">Remover</button><button class="btn ghost" type="button" data-close>Cancelar</button><button class="btn" id="h_save" value="save">Salvar</button></div>
 </form></dialog>
@@ -315,7 +317,7 @@ const LAY = [
 const ty = t => (t === 12 || t === 13) ? 'mgz' : Z[t] ? 'svc' : (t >= 24 && t <= 40) ? 'svcx' : I[t] ? 'inf' : (t === 15 || t === 18 || t === 19) ? 'infr' : U[t] ? 'usr' : (t >= 201 && t <= 203) ? 'usrr' : 'free';
 const ZS = t => t === 12 || t === 13 || (t >= 20 && t <= 40);   // faixas divididas em stacks /29
 const ACTIVE = k => k === 'mgz' || k === 'svc' || k === 'inf' || k === 'usr';
-const ROLE = (z, f) => z === 12 ? UTM[f] : z === 13 ? OFFM[f] : (z === 20 || z === 21) && f >= 2 && f <= 5 ? 'Gerência: ' + OFF[f][1].toLowerCase() : OFF[f][1];
+const ROLE = (z, f) => z === 12 ? UTM[f] : z === 13 ? OFFM[f] : (z === 20 || z === 21) && f >= 2 && f <= 6 ? 'Gerência: ' + OFF[f][1].toLowerCase() : OFF[f][1];
 const STATUS = ['ativo', 'reservado', 'desativado'];
 const ipNum = ip => String(ip).split('.').reduce((a, x) => a * 256 + Number(x), 0);
 
@@ -355,8 +357,12 @@ function cleanHost(b) {
   return {
     ip: p.ip, hostname, funcao: str(b, 'funcao', 80), mac, so: str(b, 'so', 60),
     responsavel: str(b, 'responsavel', 60), status: STATUS.includes(b.status) ? b.status : 'ativo', notas: str(b, 'notas', 500),
+    vinculo: (v => v && !parseIP(v).err ? parseIP(v).ip : '')(str(b, 'vinculo', 15)),
   };
 }
+
+// Gerência espelhada: o host de serviço 10.64.22.H é gerenciado por 10.64.20.H (23 → 21), mesma posição na stack.
+const mgmtIP = ip => { const p = parseIP(ip); return !p.err && p.s === 64 && (p.t === 22 || p.t === 23) && p.pos >= 2 && p.pos <= 6 ? `10.64.${p.t - 2}.${p.h}` : null; };
 
 function cleanStack(b) {
   const v = Number(b?.vlan), t = Math.floor(v / 100), i = v % 100;
@@ -392,18 +398,43 @@ function fileText() {
     log: logArr,
   }, null, 2) + '\n';
 }
+// Cria, atualiza, move ou remove o registro de gerência ligado a um host de serviço.
+// rec = estado novo do serviço (null se removido); old = estado anterior; opt = false desliga.
+function syncMgmt(rec, old, opt) {
+  if (opt === false) return;
+  const oldM = old ? mgmtIP(old.ip) : null, newM = rec ? mgmtIP(rec.ip) : null;
+  const linked = oldM && db.hosts[oldM]?.vinculo === old.ip ? db.hosts[oldM] : null;
+  if (linked && oldM !== newM) { delete db.hosts[oldM]; if (!newM) addLog('remover (gerência)', oldM, linked, null); }
+  if (!newM) return;
+  const target = db.hosts[newM], base = target || linked || null;
+  const auto = n => n.slice(0, 58).replace(/[.-]+$/, '') + '-mgmt';
+  const keepName = base?.hostname && (!old || base.hostname !== auto(old.hostname));
+  const pr = parseIP(newM), funcao = base?.funcao && !base.funcao.startsWith('Gerência') ? base.funcao : ROLE(pr.t, pr.pos);
+  const m = cleanHost({ ip: newM, hostname: keepName ? base.hostname : auto(rec.hostname), funcao, mac: base?.mac, so: base?.so, responsavel: rec.responsavel, status: rec.status, notas: base?.notas, vinculo: rec.ip });
+  const same = base && JSON.stringify({ ...base, atualizado: 0, por: 0 }) === JSON.stringify({ ...m, atualizado: 0, por: 0 });
+  if (same && target) return;
+  const mrec = { ...m, atualizado: new Date().toISOString(), por: me() };
+  db.hosts[newM] = mrec;
+  addLog(!base ? 'criar (gerência)' : target ? 'editar (gerência)' : 'mover (gerência)', !target && linked ? `${oldM} → ${newM}` : newM, base, mrec);
+}
+const unlinked = () => Object.values(db.hosts).filter(h => { const m = mgmtIP(h.ip); return m && db.hosts[m]?.vinculo !== h.ip; });
+
 const store = {
   putHost(b) {
     const h = cleanHost(b), from = b.from ? parseIP(b.from).ip : null, moving = !!from && from !== h.ip;
     const cur = db.hosts[h.ip], old = moving ? db.hosts[from] : cur;
     if (moving && cur) throw new InvError(`${h.ip} já está em uso por ${cur.hostname}`);
     if (!moving && b.prev === null && cur) throw new InvError(`${h.ip} já está registrado (${cur.hostname})`);
+    if (!h.vinculo && old?.vinculo && !moving) h.vinculo = old.vinculo;
     const rec = { ...h, atualizado: new Date().toISOString(), por: me() };
     db.hosts[h.ip] = rec; if (moving) delete db.hosts[from];
-    addLog(moving ? 'mover' : old ? 'editar' : 'criar', moving ? `${from} → ${h.ip}` : h.ip, old, rec); persist();
+    addLog(moving ? 'mover' : old ? 'editar' : 'criar', moving ? `${from} → ${h.ip}` : h.ip, old, rec);
+    syncMgmt(rec, old, b.ger); persist();
     return rec;
   },
-  delHost(ip) { addLog('remover', ip, db.hosts[ip], null); delete db.hosts[ip]; persist(); },
+  delHost(ip, comGerencia = true) { const old = db.hosts[ip]; addLog('remover', ip, old, null); delete db.hosts[ip]; if (comGerencia) syncMgmt(null, old); persist(); },
+  // Vincula a gerência de todos os hosts de serviço que ainda não têm uma.
+  linkAll() { const todo = unlinked(); todo.forEach(h => syncMgmt(h, h, true)); if (todo.length) persist(); return todo.length; },
   putStack(b) {
     const s = cleanStack(b), old = db.stacks[s.vlan];
     const rec = { ...s, atualizado: new Date().toISOString(), por: me() };
@@ -426,7 +457,7 @@ const store = {
 /* ---------- Consultas sobre o inventário ---------- */
 const hostsIn = t => Object.values(db.hosts).filter(h => parseIP(h.ip).t === t);
 const hostsInStack = (t, i) => Object.values(db.hosts).filter(h => { const p = parseIP(h.ip); return p.t === t && p.stack === i; });
-const stackName = v => db.stacks[v]?.nome || STN[v] || '';
+const stackName = v => { const t = Math.floor(v / 100), own = db.stacks[v]?.nome || STN[v]; if (own || !(t === 20 || t === 21)) return own || ''; const svc = db.stacks[v + 200]?.nome || STN[v + 200]; return svc ? 'Gerência: ' + svc : ''; };
 const nextFreeClass = t => { for (let h = 2; h < 255; h++) if (!db.hosts[`10.64.${t}.${h}`]) return `10.64.${t}.${h}`; return null; };
 const nextFreeStack = t => { for (let i = 0; i < 32; i++) if (!stackName(t * 100 + i) && !hostsInStack(t, i).length) return i; return null; };
 
@@ -480,7 +511,13 @@ function detail(t) {
 
 function hostCell(ip, allow) {
   const h = db.hosts[ip];
-  if (h) return `<button class="lnk" type="button" data-edit="${esc(ip)}">${esc(h.hostname)}</button> <span class="pill ${esc(h.status)}">${esc(h.status)}</span>${h.funcao ? `<br><small>${esc(h.funcao)}</small>` : ''}`;
+  const m = mgmtIP(ip), mh = m && db.hosts[m];
+  const link = h?.vinculo ? `<br><small>↳ gerência de <button class="lnk" type="button" data-go="${esc(h.vinculo)}">${esc(db.hosts[h.vinculo]?.hostname || h.vinculo)}</button></small>`
+    : h && m ? `<br><small>${mh?.vinculo === ip ? `gerência: <button class="lnk" type="button" data-go="${m}">${m}</button>` : `gerência ${m} não vinculada · <button class="lnk" type="button" data-link="${esc(ip)}">vincular</button>`}</small>` : '';
+  if (h) return `<button class="lnk" type="button" data-edit="${esc(ip)}">${esc(h.hostname)}</button> <span class="pill ${esc(h.status)}">${esc(h.status)}</span>${h.funcao ? `<br><small>${esc(h.funcao)}</small>` : ''}${link}`;
+  // posição de gerência vazia, mas com serviço do outro lado do espelho
+  const p = parseIP(ip), svcIP = (p.t === 20 || p.t === 21) ? `10.64.${p.t + 2}.${p.h}` : null, svc = svcIP && db.hosts[svcIP];
+  if (allow && svc) return `<small>serviço: ${esc(svc.hostname)}</small> <button class="btn ghost sm" type="button" data-link="${esc(svcIP)}">Vincular</button>`;
   return allow ? `<button class="btn ghost sm" type="button" data-new="${esc(ip)}">Registrar</button>` : '<small>—</small>';
 }
 
@@ -523,10 +560,12 @@ function goTo(ip) {
 $('map').addEventListener('click', e => { const c = e.target.closest('.c'); if (c) { stk = 0; pick(+c.dataset.t); } });
 $('zleft').addEventListener('click', e => { const b = e.target.closest('.st'); if (b) { stk = +b.dataset.i; zoneView(); return; } onAction(e); });
 $('off').addEventListener('click', onAction);
-$('invb').addEventListener('click', e => { const g = e.target.closest('[data-go]'); if (g) return goTo(g.dataset.go); onAction(e); });
+$('invb').addEventListener('click', onAction);
 function onAction(e) {
-  const t = e.target.closest('[data-edit],[data-new],[data-stack]'); if (!t) return;
-  if (t.dataset.edit) openHost(t.dataset.edit);
+  const t = e.target.closest('[data-edit],[data-new],[data-stack],[data-go],[data-link]'); if (!t) return;
+  if (t.dataset.go) goTo(t.dataset.go);
+  else if (t.dataset.link) { const h = db.hosts[t.dataset.link]; if (h) { syncMgmt(h, h, true); persist(); renderAll(); } }
+  else if (t.dataset.edit) openHost(t.dataset.edit);
   else if (t.dataset.new) openHost(t.dataset.new, true);
   else openStack(+t.dataset.stack);
 }
@@ -551,11 +590,11 @@ function decode(q) {
     if (s < 64 || s > 79) return { bad: `2º octeto ${s} fora dos sites corporativos (64 a 79).` };
     const site = s === 64 ? 'Lab' : s === 65 ? 'Filial/DR' : s === 66 ? 'Cloud' : 'site ' + s, k = ty(t), ip = `10.${s}.${t}.${hh}`;
     o.push(`10 → rede privada · ${s} → ${site} · ${t} → ${L[k]}`);
-    const inv = () => { if (s !== 64 || !ACTIVE(k)) return; const r = db.hosts[ip]; o.push(r ? `Inventário: ${r.hostname} (${r.status})${r.funcao ? ' · ' + r.funcao : ''}${r.mac ? ' · ' + r.mac : ''}` : checkHostIP(ip).err ? 'Inventário: endereço reservado pelo plano' : 'Inventário: livre'); };
+    const inv = () => { if (s !== 64 || !ACTIVE(k)) return; const r = db.hosts[ip]; o.push(r ? `Inventário: ${r.hostname} (${r.status})${r.funcao ? ' · ' + r.funcao : ''}${r.mac ? ' · ' + r.mac : ''}${r.vinculo ? ' · vinculada a ' + (db.hosts[r.vinculo]?.hostname || r.vinculo) : ''}` : checkHostIP(ip).err ? 'Inventário: endereço reservado pelo plano' : 'Inventário: livre'); };
     if (ZS(t)) {
       const i = hh >> 3, f = hh & 7, nm = stackName(t * 100 + i);
       o.push(`${hh} ÷ 8 = ${i}, resto ${f} → stack ${String(i).padStart(2, '0')}${nm ? ' (' + nm + ')' : ''}, posição +${f} (${ROLE(t, f).toLowerCase()})`, `VLAN ${t * 100 + i} · rede 10.${s}.${t}.${i * 8}/29 · gateway .${i * 8 + 1}`);
-      if (t >= 20 && t <= 23 && f >= 2 && f <= 5) { const mm = t < 22 ? t + 2 : t - 2; o.push(t < 22 ? `Gerencia o host 10.${s}.${mm}.${hh} (VLAN ${mm * 100 + i})` : `Gerência deste host: 10.${s}.${mm}.${hh} (VLAN ${mm * 100 + i})`); }
+      if (t >= 20 && t <= 23 && f >= 2 && f <= 6) { const mm = t < 22 ? t + 2 : t - 2; o.push(t < 22 ? `Gerencia o host 10.${s}.${mm}.${hh} (VLAN ${mm * 100 + i})` : `Gerência deste host: 10.${s}.${mm}.${hh} (VLAN ${mm * 100 + i})`); }
       inv(); return { o, t: s === 64 ? t : undefined, i };
     }
     if (['inf', 'usr', 'infr', 'usrr'].includes(k)) { o.push(`VLAN ${t} · rede 10.${s}.${t}.0/24 · gateway 10.${s}.${t}.1`); if (hh === 1) o.push('Este é o próprio gateway.'); inv(); return { o, t: s === 64 ? t : undefined }; }
@@ -564,9 +603,9 @@ function decode(q) {
   return { bad: 'Digite um IP 10.x.x.x ou um número de VLAN.' };
 }
 let lastQ = '';
-function run(q) {
+function run(q, nav = true) {
   lastQ = q; const r = decode(q);
-  if (r.t !== undefined) { if (r.i !== undefined) stk = r.i; pick(r.t); }
+  if (nav && r.t !== undefined) { if (r.i !== undefined) stk = r.i; pick(r.t); }
   $('out').innerHTML = r.bad ? `<p class="bad">${esc(r.bad)}</p>` : `<ol>${r.o.map(x => `<li>${esc(x)}</li>`).join('')}</ol>`;
 }
 $('f').addEventListener('submit', e => { e.preventDefault(); run($('q').value); });
@@ -577,18 +616,20 @@ $('chips').addEventListener('click', e => { const b = e.target.closest('button')
 function renderInv() {
   const q = $('fq').value.trim().toLowerCase(), fl = $('fl').value, fs = $('fs').value;
   const all = Object.values(db.hosts).sort((a, b) => ipNum(a.ip) - ipNum(b.ip));
-  const rows = all.filter(h => { const p = parseIP(h.ip); if (fl && layerOf(p.t) !== fl) return false; if (fs && h.status !== fs) return false; if (!q) return true; return [h.ip, h.hostname, h.funcao, h.mac, h.so, h.responsavel, h.notas, String(p.vlan)].some(x => String(x || '').toLowerCase().includes(q)); });
-  const by = s => all.filter(h => h.status === s).length;
+  const rows = all.filter(h => { const p = parseIP(h.ip); if (fl && layerOf(p.t) !== fl) return false; if (fs && h.status !== fs) return false; if (!q) return true; return [h.ip, h.hostname, h.funcao, h.mac, h.so, h.responsavel, h.notas, h.vinculo, String(p.vlan)].some(x => String(x || '').toLowerCase().includes(q)); });
+  const by = s => all.filter(h => h.status === s).length, nu = unlinked().length;
+  $('bLink').hidden = !nu; $('bLink').textContent = `Vincular gerências (${nu})`;
   $('invl').textContent = `${all.length} hosts registrados · ${by('ativo')} ativos · ${by('reservado')} reservados · ${by('desativado')} desativados` + (rows.length !== all.length ? ` · mostrando ${rows.length}` : '');
-  $('invb').innerHTML = rows.length ? rows.map(h => { const p = parseIP(h.ip); return `<tr><td class="mono"><button class="lnk" type="button" data-go="${esc(h.ip)}" title="Ver no mapa">${esc(h.ip)}</button></td><td><button class="lnk" type="button" data-edit="${esc(h.ip)}">${esc(h.hostname)}</button></td><td>${esc(h.funcao)}${h.so ? `<br><small>${esc(h.so)}</small>` : ''}</td><td class="n">${p.vlan}</td><td class="mono">${esc(h.mac)}</td><td>${esc(h.responsavel)}</td><td><span class="pill ${esc(h.status)}">${esc(h.status)}</span></td><td><small>${fmt(h.atualizado)}<br>${esc(h.por)}</small></td></tr>`; }).join('') : `<tr><td colspan="8" class="note">${all.length ? 'Nenhum host bate com o filtro.' : 'Inventário vazio. Clique em uma stack ou classe no mapa e use “Registrar”, ou importe um CSV.'}</td></tr>`;
+  $('invb').innerHTML = rows.length ? rows.map(h => { const p = parseIP(h.ip); return `<tr><td class="mono"><button class="lnk" type="button" data-go="${esc(h.ip)}" title="Ver no mapa">${esc(h.ip)}</button></td><td><button class="lnk" type="button" data-edit="${esc(h.ip)}">${esc(h.hostname)}</button></td><td>${esc(h.funcao)}${h.so ? `<br><small>${esc(h.so)}</small>` : ''}${h.vinculo ? `<br><small>↳ gerência de <button class="lnk" type="button" data-go="${esc(h.vinculo)}">${esc(h.vinculo)}</button></small>` : ''}</td><td class="n">${p.vlan}</td><td class="mono">${esc(h.mac)}</td><td>${esc(h.responsavel)}</td><td><span class="pill ${esc(h.status)}">${esc(h.status)}</span></td><td><small>${fmt(h.atualizado)}<br>${esc(h.por)}</small></td></tr>`; }).join('') : `<tr><td colspan="8" class="note">${all.length ? 'Nenhum host bate com o filtro.' : 'Inventário vazio. Clique em uma stack ou classe no mapa e use “Registrar”, ou importe um CSV.'}</td></tr>`;
 }
 ['fq', 'fl', 'fs'].forEach(id => $(id).addEventListener('input', renderInv));
+$('bLink').addEventListener('click', () => { const n = store.linkAll(); renderAll(); notice(`${n} gerência(s) vinculada(s).`); setTimeout(() => notice(''), 5000); });
 $('bNew').addEventListener('click', () => openHost(nextFreeStack(22) != null ? `10.64.22.${nextFreeStack(22) * 8 + 2}` : '', true));
 
 function renderAll() {
   renderMap(); pick(sel);
   renderInv();
-  if (lastQ) run(lastQ);
+  if (lastQ) run(lastQ, false);
   const n = Object.keys(db.hosts).length;
   $('status').className = 'status' + (pend ? ' dirty' : '');
   $('status').innerHTML = `<i></i>${pend ? `${pend} alteraç${pend > 1 ? 'ões' : 'ão'} não publicada${pend > 1 ? 's' : ''}` : fileOk ? 'Igual ao publicado' : 'Sem inventario.json'} · ${n} hosts`;
@@ -604,9 +645,14 @@ function hint() {
   const p = checkHostIP(ip);
   if (p.err) { $('h_hint').innerHTML = `<span class="bad">${esc(p.err)}</span>`; return; }
   const other = db.hosts[p.ip], taken = other && (!editing || other.ip !== editing.ip);
-  $('h_hint').innerHTML = taken ? `<span class="bad">Já usado por ${esc(other.hostname)}</span>` : esc(p.zone ? `VLAN ${p.vlan} · stack ${String(p.stack).padStart(2, '0')}${stackName(p.vlan) ? ' (' + stackName(p.vlan) + ')' : ''} · posição +${p.pos}: ${ROLE(p.t, p.pos)}` : `VLAN ${p.vlan} · ${SN[p.t]} · gateway 10.64.${p.t}.1`);
+  const m = mgmtIP(p.ip), cur = editing?.ip || p.ip, mh = m && db.hosts[m];
+  $('h_ger_w').hidden = !m;
+  if (m) $('h_ger_t').textContent = `Manter a gerência vinculada em ${m} (${ROLE(p.t - 2, p.pos).toLowerCase()})` + (mh && mh.vinculo !== cur ? ` — já existe ${mh.hostname} lá e ele será vinculado` : mh ? ` — hoje: ${mh.hostname}` : ' — será criada como ' + ($('h_hostname').value.trim() || 'hostname') + '-mgmt');
+  const vin = editing?.vinculo && editing.ip === p.ip ? ` · gerência de ${db.hosts[editing.vinculo]?.hostname || editing.vinculo} (${editing.vinculo})` : '';
+  $('h_hint').innerHTML = taken ? `<span class="bad">Já usado por ${esc(other.hostname)}</span>` : esc(p.zone ? `VLAN ${p.vlan} · stack ${String(p.stack).padStart(2, '0')}${stackName(p.vlan) ? ' (' + stackName(p.vlan) + ')' : ''} · posição +${p.pos}: ${ROLE(p.t, p.pos)}${vin}` : `VLAN ${p.vlan} · ${SN[p.t]} · gateway 10.64.${p.t}.1`);
 }
 $('h_ip').addEventListener('input', hint);
+$('h_hostname').addEventListener('input', hint);
 
 function openHost(ip, isNew) {
   const h = isNew ? null : db.hosts[ip];
@@ -615,19 +661,21 @@ function openHost(ip, isNew) {
   const p = parseIP(ip);
   const fill = h || { ip, hostname: '', funcao: p.zone && p.s === 64 && (p.t === 22 || p.t === 23) ? OFF[p.pos]?.[2] || '' : '', mac: '', so: '', responsavel: user, status: 'ativo', notas: '' };
   for (const k of ['ip', 'hostname', 'funcao', 'mac', 'so', 'responsavel', 'status', 'notas']) $('h_' + k).value = fill[k] ?? '';
-  $('h_del').hidden = !h; $('h_err').textContent = '';
+  $('h_del').hidden = !h; $('h_err').textContent = ''; $('h_ger').checked = true;
   hint(); $('dh').showModal(); $(ip ? 'h_hostname' : 'h_ip').focus();
 }
 $('fh').addEventListener('submit', async e => {
   e.preventDefault();
   const b = Object.fromEntries(['ip', 'hostname', 'funcao', 'mac', 'so', 'responsavel', 'status', 'notas'].map(k => [k, $('h_' + k).value]));
   if (editing) { b.prev = editing.atualizado; b.from = editing.ip; } else b.prev = null;
+  b.ger = $('h_ger_w').hidden ? undefined : $('h_ger').checked;
   try { cleanHost(b); } catch (err) { $('h_err').textContent = err.message; return; }
   try { const rec = await store.putHost(b); if (editing && editing.ip !== rec.ip) delete db.hosts[editing.ip]; db.hosts[rec.ip] = rec; $('dh').close(); const p = parseIP(rec.ip); if (p.zone) stk = p.stack; zone = sel = p.t; renderAll(); }
     catch (err) { $('h_err').textContent = err.message; }
 });
 $('h_del').addEventListener('click', async () => {
-  if (!editing || !confirm(`Remover ${editing.hostname} (${editing.ip}) do inventário?`)) return;
+  const m = editing && mgmtIP(editing.ip), mh = m && db.hosts[m]?.vinculo === editing.ip ? db.hosts[m] : null;
+  if (!editing || !confirm(`Remover ${editing.hostname} (${editing.ip})${mh ? ` e a gerência ${mh.hostname} (${m})` : ''} do inventário?`)) return;
   try { await store.delHost(editing.ip); delete db.hosts[editing.ip]; $('dh').close(); renderAll(); } catch (err) { $('h_err').textContent = err.message; }
 });
 
@@ -652,7 +700,7 @@ $('s_del').addEventListener('click', async () => {
 });
 
 /* ---------- Publicar, importar, CSV ---------- */
-const COLS = ['ip', 'hostname', 'funcao', 'mac', 'so', 'responsavel', 'status', 'notas'];
+const COLS = ['ip', 'hostname', 'funcao', 'mac', 'so', 'responsavel', 'status', 'notas', 'vinculo'];
 function download(name, text, type) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
 const stamp = () => new Date().toISOString().slice(0, 10);
 function toCSV() {
