@@ -17,6 +17,17 @@ vercel.json              cabeçalhos (noindex etc.)
 
 Se outra pessoa publicar enquanto você edita, a página avisa. Nesse caso, compare os dois arquivos com `git diff` antes de publicar o seu, ou use **Descartar** para recomeçar da versão publicada.
 
+## Gerência vinculada
+
+Hosts de serviço nas zonas 22 e 23, posições +2 a +6, ganham automaticamente a gerência no espelho: `10.64.22.H` tem a gerência em `10.64.20.H`, e `10.64.23.H` tem em `10.64.21.H`.
+
+- **Ao criar o serviço:** a gerência é criada com o nome `<hostname>-mgmt` e a função do plano (por exemplo, "Gerência: aplicação"). Ela recebe o mesmo status e o mesmo responsável do serviço e guarda no campo `vinculo` o IP do serviço.
+- **Ao editar, mover ou remover o serviço:** a gerência acompanha. MAC, SO, notas e um hostname ou função personalizados na gerência são preservados.
+- **Se já houver um registro no IP de gerência:** ele é vinculado e mantém o nome e os dados que já tinha.
+- **Para não vincular:** desmarque a opção no diálogo do host.
+- **Para dados antigos ou importados:** use o botão **Vincular gerências** em "Todos os hosts".
+- **Nome das stacks 20 e 21:** se a stack não tiver nome próprio, ela usa "Gerência: <nome da stack de serviço>".
+
 ## Publicar na Vercel
 
 1. Suba esta pasta para um repositório no GitHub.
