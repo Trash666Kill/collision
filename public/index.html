@@ -100,12 +100,12 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
 .bandalt{background:var(--soft);border-block:1px solid var(--rule)}
 .zone{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:clamp(20px,3vw,40px);align-items:start}
 .stacks{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px}
-.st{min-height:72px;border:1px solid var(--rule);border-left:3px solid var(--red);background:var(--bg);color:var(--ink);border-radius:3px;padding:8px 6px;text-align:left;cursor:pointer;font:500 12px/1.25 "Open Sans",sans-serif;position:relative}
+.st{min-height:72px;border:1px solid var(--rule);border-left:4px solid var(--zc,var(--red));background:var(--bg);color:var(--ink);border-radius:3px;padding:8px 6px;text-align:left;cursor:pointer;font:500 12px/1.25 "Open Sans",sans-serif;position:relative}
 .st strong{display:block;font-size:15px;font-weight:800;font-variant-numeric:tabular-nums}
 .st span{color:var(--mute);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .st em{position:absolute;top:6px;right:6px;font-style:normal;font-size:11px;font-weight:700;background:var(--hl);color:#111;border-radius:2px;padding:0 4px}
-.st.on{background:var(--svc);color:var(--svcT)}
-.st.on span{color:var(--svcT)}
+.st.on{background:var(--zc,var(--svc));color:var(--zt,var(--svcT))}
+.st.on span{color:var(--zt,var(--svcT))}
 table{border-collapse:collapse;width:100%;font-size:15px}
 th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--rule);vertical-align:top}
 th{font-size:13px;color:var(--mute);font-weight:600}
@@ -131,6 +131,15 @@ dialog h2{margin:0}
 .acts{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:4px}
 .acts .sp{margin-right:auto}
 .ferr{min-height:0}
+.c small.mg{display:flex;align-items:center;gap:5px;margin-top:3px;opacity:.8}
+.c small.mg::before{content:'';width:10px;height:10px;border:1.5px solid currentColor;border-radius:2px;flex:none}
+.crow{display:grid;grid-template-columns:minmax(0,1fr) 52px auto;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid var(--rule)}
+.crow.blk{padding-left:22px}
+.crow.lay>span{font-weight:700}
+.crow small{color:var(--mute);font-weight:400;margin-left:6px}
+.crow input[type=color]{width:52px;height:36px;min-height:0;padding:2px;cursor:pointer}
+.swatches{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 6px}
+.swatches button{width:26px;height:26px;border-radius:4px;border:1px solid var(--rule);cursor:pointer;padding:0}
 .chk{display:flex;gap:10px;align-items:flex-start;font-weight:500;margin:0}.chk input{width:20px;height:20px;min-height:0;margin-top:2px;flex:none}
 @media(max-width:860px){.zone{grid-template-columns:minmax(0,1fr)}.filters{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.filters>:first-child{grid-column:1/-1}}
 @media(max-width:600px){.stacks{grid-template-columns:repeat(4,minmax(0,1fr))}table{font-size:13px}th,td{padding:6px 4px}.grid2{grid-template-columns:minmax(0,1fr)}}
@@ -148,6 +157,7 @@ dialog h2{margin:0}
 <button class="btn ghost sm" id="bDiscard" type="button" hidden>Descartar</button>
 <button class="btn ghost sm" id="bCsv" type="button">CSV</button>
 <button class="btn ghost sm" id="bImport" type="button">Importar</button>
+<button class="btn ghost sm" id="bCores" type="button">Cores</button>
 <button class="btn ghost sm" id="bUser" type="button">Seu nome</button>
 </div>
 </div>
@@ -175,7 +185,7 @@ dialog h2{margin:0}
 
 <section class="band" id="zona">
 <div class="wrap">
-<h2 id="zt"></h2>
+<div class="row" style="align-items:center;justify-content:space-between;margin-bottom:12px"><h2 id="zt" style="margin:0"></h2><button class="btn ghost sm" id="zsw" type="button" hidden></button></div>
 <p class="lead" id="zl" style="margin:0 0 18px"></p>
 <div class="zone">
 <div id="zleft"></div>
@@ -264,6 +274,15 @@ dialog h2{margin:0}
 <div class="acts"><button class="btn danger sp" type="button" id="s_del">Limpar</button><button class="btn ghost" type="button" data-close>Cancelar</button><button class="btn" value="save">Salvar</button></div>
 </form></dialog>
 
+<!-- Cores -->
+<dialog id="dc"><form method="dialog" id="fc" novalidate>
+<h2>Cores dos blocos</h2>
+<p class="lead" style="margin:0">Cada bloco usa a cor da sua camada, a menos que receba uma cor própria. As cores ficam no inventario.json e valem para todos depois de publicar.</p>
+<div class="swatches" id="csw" aria-label="Sugestões: clique numa cor e depois no seletor que quer mudar"></div>
+<div id="cbody"></div>
+<div class="acts"><button class="btn ghost sp" type="button" id="c_reset">Tudo no padrão</button><button class="btn ghost" type="button" data-close>Cancelar</button><button class="btn" value="save">Salvar</button></div>
+</form></dialog>
+
 <!-- Importar / exportar -->
 <dialog id="di"><form method="dialog" id="fi" novalidate>
 <h2>Importar</h2>
@@ -310,7 +329,7 @@ const SN = { 12: 'UTM', 13: 'Switches', 14: 'Wi-Fi (APs)', 15: 'Reserva', 16: 'O
 const STN = { 1200: 'UTM', 1300: 'Switches 1–5', 2000: 'Gerência App 1', 2001: 'Gerência App 2', 2031: 'Gerência BitTorrent', 2100: 'Gerência serviço 1', 2200: 'Aplicação 1', 2201: 'Aplicação 2', 2231: 'BitTorrent', 2300: 'Serviço exposto 1' };
 const LAY = [
   ['Infraestrutura', '10.64.12.0/22 + 10.64.16.0/22', 'Gerência por tipo de equipamento', [12, 13, 14, 15, 16, 17, 18, 19]],
-  ['Serviços', '10.64.20.0/22', 'VLAN = octeto + nº da stack', [20, 21, 22, 23]],
+  ['Serviços', '10.64.20.0/22', 'VLAN = octeto + nº da stack · gerência espelhada em .20 e .21', [22, 23]],
   ['Usuários', '10.64.200.0/22', 'VLAN = 3º octeto', [200, 201, 202, 203]],
 ];
 
@@ -383,18 +402,19 @@ const layerOf = t => { const k = ty(t); return k === 'svc' || k === 'svcx' ? 'sv
 // Fluxo: a página lê inventario.json; edições ficam no navegador (localStorage) até você
 // baixar o arquivo novo, fazer commit no repositório e a Vercel publicar.
 let user = ls.get('user') || '';
-let db = { hosts: {}, stacks: {} }, logArr = [], baseHash = null, pend = 0, fileOk = false;
+let db = { hosts: {}, stacks: {}, cores: {} }, logArr = [], baseHash = null, pend = 0, fileOk = false;
 const me = () => user || 'anônimo';
 const canon = o => JSON.stringify(o);
 const hashOf = s => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0; return h.toString(36); };
-const fromFile = j => ({ hosts: Object.fromEntries((j.hosts || []).map(h => [h.ip, h])), stacks: Object.fromEntries((j.stacks || []).map(s => [s.vlan, s])) });
-function persist() { pend++; ls.set('work', { base: baseHash, pend, hosts: db.hosts, stacks: db.stacks, log: logArr, pendente: null }); }
+const fromFile = j => ({ hosts: Object.fromEntries((j.hosts || []).map(h => [h.ip, h])), stacks: Object.fromEntries((j.stacks || []).map(s => [s.vlan, s])), cores: j.cores || {} });
+function persist() { pend++; ls.set('work', { base: baseHash, pend, hosts: db.hosts, stacks: db.stacks, cores: db.cores, log: logArr, pendente: null }); }
 function addLog(acao, alvo, antes, depois) { logArr.unshift({ em: new Date().toISOString(), por: me(), acao, alvo: String(alvo), antes: antes ?? null, depois: depois ?? null }); logArr.length = Math.min(logArr.length, 500); }
 function fileText() {
   return JSON.stringify({
     versao: 1, atualizado: new Date().toISOString(),
     hosts: Object.values(db.hosts).sort((a, b) => ipNum(a.ip) - ipNum(b.ip)),
     stacks: Object.values(db.stacks).sort((a, b) => a.vlan - b.vlan),
+    cores: db.cores || {},
     log: logArr,
   }, null, 2) + '\n';
 }
@@ -447,7 +467,7 @@ const store = {
     (payload.hosts || []).forEach((x, i) => { try { H.push(cleanHost(x)); } catch (e) { errors.push(`Host ${i + 1} (${x?.ip ?? '?'}): ${e.message}`); } });
     (payload.stacks || []).forEach((x, i) => { try { S.push(cleanStack(x)); } catch (e) { errors.push(`Stack ${i + 1} (${x?.vlan ?? '?'}): ${e.message}`); } });
     if (errors.length) { const e = new Error(`${errors.length} linha(s) inválida(s); nada foi gravado.`); e.errors = errors.slice(0, 50); throw e; }
-    if (payload.mode === 'replace') db = { hosts: {}, stacks: {} };
+    if (payload.mode === 'replace') db = { hosts: {}, stacks: {}, cores: db.cores };
     H.forEach(h => db.hosts[h.ip] = { ...h, atualizado: now, por: me() });
     S.forEach(s => db.stacks[s.vlan] = { ...s, atualizado: now, por: me() });
     addLog(payload.mode === 'replace' ? 'importar (substituir)' : 'importar (mesclar)', `${H.length} hosts, ${S.length} stacks`, null, null); persist();
@@ -480,23 +500,37 @@ const ic = (n, sz) => `<svg class="ico" viewBox="0 0 24 24" width="${sz}" height
 const ICO = { 12: 'fw', 13: 'router', 14: 'ap', 16: 'plug', 17: 'layers', 20: 'monit', 21: 'monit', 22: 'server', 23: 'shield', 200: 'desk' };
 const CAP = t => ZS(t) ? 160 : 253;
 
+/* ---------- Cores ---------- */
+const DARK = () => matchMedia('(prefers-color-scheme: dark)').matches;
+const DEF = () => DARK() ? { inf: '#9c9c95', svc: '#f0f0ea', usr: '#4a4a46' } : { inf: '#6f6f6a', svc: '#111111', usr: '#d8d8d4' };
+const layerColor = l => db.cores?.camadas?.[l] || '';
+const colorOf = t => db.cores?.blocos?.[t] || layerColor(layerOf(t)) || '';
+// Texto preto ou branco, o que contrastar mais com o fundo.
+function textOn(hex) { const n = parseInt(hex.slice(1), 16), [r, g, b] = [n >> 16, (n >> 8) & 255, n & 255].map(v => { v /= 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); const L = .2126 * r + .7152 * g + .0722 * b; return (1.05 / (L + .05)) > ((L + .05) / .05) ? '#ffffff' : '#111111'; }
+const paint = c => c ? `background:${c};border-color:${c};color:${textOn(c)}` : '';
+
 function tile(t) {
-  const k = ty(t), rv = !ACTIVE(k), n = hostsIn(t).length;
+  const k = ty(t), rv = !ACTIVE(k), n = hostsIn(t).length, c = rv ? '' : colorOf(t);
   const vl = (k === 'svc' || k === 'mgz') ? `VLAN ${t}00–${t}31` : rv ? `VLAN ${t} (reserva)` : `VLAN ${t}`;
-  return `<li><button class="c ${k}" data-t="${t}" aria-label="10.64.${t}.0/24, ${SN[t]}">${ic(rv ? 'plus' : (ICO[t] || 'plus'), 24)}<span><b>.${t}</b> ${SN[t]}<small>${vl}${rv ? '' : ` · ${n}/${CAP(t)} hosts`}</small></span></button></li>`;
+  const mg = (t === 22 || t === 23) ? `<small class="mg">gerência em .${t - 2} · ${hostsIn(t - 2).length}/160</small>` : '';
+  return `<li><button class="c ${k}" data-t="${t}" style="${paint(c)}" aria-label="10.64.${t}.0/24, ${SN[t]}">${ic(rv ? 'plus' : (ICO[t] || 'plus'), 24)}<span><b>.${t}</b> ${SN[t]}<small>${vl}${rv ? '' : ` · ${n}/${CAP(t)} hosts`}</small>${mg}</span></button></li>`;
 }
+const tileOf = t => t === 20 ? 22 : t === 21 ? 23 : t;   // gerência acende o bloco do serviço
 function renderMap() {
-  const LC = ['var(--inf)', 'var(--svc)', 'var(--usr)'], LT = ['var(--infT)', 'var(--svcT)', 'var(--usrT)'], LI = ['infL', 'svcL', 'usrL'];
+  const LK = ['inf', 'svc', 'usr'], LI = ['infL', 'svcL', 'usrL'];
+  const LC = LK.map(l => layerColor(l) || `var(--${l})`), LT = LK.map(l => layerColor(l) ? textOn(layerColor(l)) : `var(--${l}T)`);
   $('map').innerHTML = `<div class="root"><span class="badge">${ic('fw', 44)}</span><div><strong>UTM</strong><span><code>10.64.0.0/16</code> · gateway de todas as VLANs do lab · ${Object.keys(db.hosts).length} hosts no inventário</span></div></div><div class="branches">${LAY.map((l, j) => `<div class="br" style="--lc:${LC[j]};--lt:${LT[j]}"><div class="agg"><span class="badge">${ic(LI[j], 30)}</span><div><strong>${l[0]}</strong><span><code>${l[1]}</code></span><span>${l[2]}</span></div></div><ul class="leaves">${l[3].map(tile).join('')}</ul></div>`).join('')}</div>`;
-  for (const c of $('map').querySelectorAll('.c')) c.classList.toggle('on', +c.dataset.t === sel);
+  for (const c of $('map').querySelectorAll('.c')) c.classList.toggle('on', +c.dataset.t === tileOf(sel));
+  $('legend').innerHTML = [['Infraestrutura', 'inf'], ['Serviços', 'svc'], ['Usuários', 'usr']].map(x => `<span><i style="background:${layerColor(x[1]) || `var(--${x[1]})`}"></i>${x[0]}</span>`).join('') + '<span><i style="border:1.5px dashed var(--mute)"></i>Reservado</span>';
 }
-$('legend').innerHTML = [['Infraestrutura', 'background:var(--inf)'], ['Serviços', 'background:var(--svc)'], ['Usuários', 'background:var(--usr)'], ['Reservado', 'border:1.5px dashed var(--mute)']].map(x => `<span><i style="${x[1]}"></i>${x[0]}</span>`).join('');
 
 function detail(t) {
   const k = ty(t), net = `10.64.${t}.0/24`, hs = hostsIn(t);
   let rows = [];
   if (k === 'mgz') rows = t === 12 ? [['Segmento', 'Gerência da UTM, em stacks /29'], ['VLANs', '1200 a 1231'], ['Gateway', 'início de cada /29 + 1']] : [['Segmento', 'Gerência dos switches, em stacks /29'], ['VLANs', '1300 a 1331'], ['Gateway', 'início de cada /29 + 1']];
-  else if (k === 'svc') rows = [['Zona', Z[t][0]], ['Exemplos', Z[t][1]], ['VLANs', `${t}00 a ${t}31 (uma por stack)`], ['Gateway', 'início de cada /29 + 1']];
+  else if (k === 'svc') { rows = [['Zona', Z[t][0]], ['Exemplos', Z[t][1]], ['VLANs', `${t}00 a ${t}31 (uma por stack)`], ['Gateway', 'início de cada /29 + 1']];
+    if (t === 22 || t === 23) rows.push(['Gerência', `10.64.${t - 2}.0/24 · VLANs ${t - 2}00 a ${t - 2}31 · ${hostsIn(t - 2).length} registradas`]);
+    if (t === 20 || t === 21) rows.push(['Serve', `10.64.${t + 2}.0/24 · mesma stack e posição`]); }
   else if (k === 'svcx') rows = [['Situação', 'Reservado para expansão de Serviços'], ['VLANs', `${t}00 a ${t}31 quando ativado`]];
   else if (k === 'inf' || k === 'usr') { const d = I[t] || U[t]; rows = [['Classe', d[0]], ['Exemplos', d[1]], ['Atribuição', d[2]], ['VLAN', String(t)], ['Gateway', `10.64.${t}.1`]]; }
   else if (k === 'infr' || k === 'usrr') rows = [['Situação', k === 'infr' ? 'Próxima classe de infraestrutura' : 'Próximo perfil de usuário'], ['VLAN', `${t} quando ativado`]];
@@ -522,7 +556,11 @@ function hostCell(ip, allow) {
 }
 
 function zoneView() {
-  const z = zone, k = ty(z), act = ACTIVE(k);
+  const z = zone, k = ty(z), act = ACTIVE(k), zc = colorOf(z);
+  if (zc) { $('zleft').style.setProperty('--zc', zc); $('zleft').style.setProperty('--zt', textOn(zc)); } else { $('zleft').style.removeProperty('--zc'); $('zleft').style.removeProperty('--zt'); }
+  const pair = z === 22 || z === 23 ? z - 2 : z === 20 || z === 21 ? z + 2 : null;
+  $('zsw').hidden = !pair;
+  if (pair) { $('zsw').textContent = pair < z ? `Ver gerência (.${pair})` : `Voltar ao serviço (.${pair})`; $('zsw').dataset.t = pair; }
   if (ZS(z)) {
     $('zt').textContent = `Dentro da zona 10.64.${z}.0/24: 32 stacks /29`;
     const free = act ? nextFreeStack(z) : null;
@@ -532,7 +570,8 @@ function zoneView() {
     $('zleft').innerHTML = `<div class="stacks">${h}</div>`;
     const b = stk * 8, v = z * 100 + stk, s = db.stacks[v], nm = stackName(v);
     const meta = s ? `<div class="meta">${s.responsavel ? `<span>Responsável: <b>${esc(s.responsavel)}</b></span>` : ''}<span>Atualizado ${fmt(s.atualizado)} por ${esc(s.por)}</span></div>${s.notas ? `<p class="note" style="margin-top:6px">${esc(s.notas)}</p>` : ''}` : '';
-    $('off').innerHTML = `<span class="tag">Stack ${String(stk).padStart(2, '0')} · VLAN ${v} · ${esc(nm || 'livre')}</span><div class="big">10.64.${z}.${b}/29</div>${meta}
+    const mirror = pair ? `<div class="meta"><span>${pair < z ? 'Gerência' : 'Serviço'}: <button class="lnk" type="button" data-go="10.64.${pair}.${b + 2}">10.64.${pair}.${b}/29 · VLAN ${pair * 100 + stk}</button></span></div>` : '';
+    $('off').innerHTML = `<span class="tag">Stack ${String(stk).padStart(2, '0')} · VLAN ${v} · ${esc(nm || 'livre')}</span><div class="big">10.64.${z}.${b}/29</div>${mirror}${meta}
       ${act ? `<div class="row" style="margin-top:10px"><button class="btn ghost sm" type="button" data-stack="${v}">${s ? 'Editar stack' : 'Nomear stack'}</button></div>` : ''}
       <div class="scroll"><table style="margin-top:12px"><thead><tr><th>Pos.</th><th>IP</th><th>Plano</th><th>Inventário</th></tr></thead><tbody>${OFF.map((o, j) => { const ip = `10.64.${z}.${b + j}`; return `<tr><td>${o[0]}</td><td class="mono" style="white-space:nowrap">${ip}</td><td>${esc(ROLE(z, j))}</td><td>${j === 0 || j === 7 ? '<small>—</small>' : j === 1 ? '<small>UTM</small>' : hostCell(ip, act)}</td></tr>`; }).join('')}</tbody></table></div>`;
     return;
@@ -547,10 +586,11 @@ function zoneView() {
 
 function pick(t) {
   sel = t;
-  for (const c of $('map').querySelectorAll('.c')) c.classList.toggle('on', +c.dataset.t === sel);
+  for (const c of $('map').querySelectorAll('.c')) c.classList.toggle('on', +c.dataset.t === tileOf(sel));
   detail(t);
   zone = t; zoneView();
 }
+$('zsw').addEventListener('click', () => pick(+$('zsw').dataset.t));
 function goTo(ip) {
   const p = parseIP(ip); if (p.err || p.s !== 64) return;
   if (p.zone) stk = p.stack; pick(p.t);
@@ -750,6 +790,43 @@ $('fi').addEventListener('submit', async e => {
   catch (err) { $('i_err').innerHTML = esc(err.message) + (err.errors ? '<ul>' + err.errors.map(x => `<li>${esc(x)}</li>`).join('') + '</ul>' : ''); }
 });
 
+/* ---------- Diálogo de cores ---------- */
+let coresSalvas = null, coresOk = false, swatch = null;
+const SWATCHES = ['#111111', '#6f6f6a', '#d8d8d4', '#1f4e79', '#2e75b6', '#00838f', '#2e7d32', '#9e9d24', '#f9a825', '#ef6c00', '#c62828', '#ad1457', '#6a1b9a', '#4e342e'];
+const LAYERS = [['inf', 'Infraestrutura', LAY[0][3]], ['svc', 'Serviços', LAY[1][3]], ['usr', 'Usuários', LAY[2][3]]];
+function coresRows() {
+  const C = db.cores, d = DEF();
+  $('cbody').innerHTML = LAYERS.map(([l, nome, ts]) => {
+    const lc = C.camadas?.[l];
+    const head = `<div class="crow lay"><span>${nome}${lc ? '' : '<small>padrão</small>'}</span><input type="color" data-k="camadas.${l}" value="${lc || d[l]}" aria-label="Cor de ${nome}"><button class="btn ghost sm" type="button" data-clear="camadas.${l}" ${lc ? '' : 'disabled'}>Padrão</button></div>`;
+    return head + ts.filter(t => ACTIVE(ty(t))).map(t => { const bc = C.blocos?.[t]; return `<div class="crow blk"><span>.${t} ${SN[t]}${bc ? '' : '<small>cor da camada</small>'}</span><input type="color" data-k="blocos.${t}" value="${bc || lc || d[l]}" aria-label="Cor de .${t} ${SN[t]}"><button class="btn ghost sm" type="button" data-clear="blocos.${t}" ${bc ? '' : 'disabled'}>Herdar</button></div>`; }).join('');
+  }).join('');
+}
+function setCor(key, val) {
+  const [g, k] = key.split('.'); db.cores = structuredClone(db.cores || {});
+  db.cores[g] = { ...(db.cores[g] || {}) }; if (val) db.cores[g][k] = val; else delete db.cores[g][k];
+  renderMap(); zoneView();
+}
+$('bCores').addEventListener('click', () => {
+  coresSalvas = structuredClone(db.cores || {}); coresOk = false; swatch = null;
+  $('csw').innerHTML = SWATCHES.map(c => `<button type="button" style="background:${c}" data-sw="${c}" title="${c}"></button>`).join('');
+  coresRows(); $('dc').showModal();
+});
+$('csw').addEventListener('click', e => { const b = e.target.closest('[data-sw]'); if (!b) return; swatch = b.dataset.sw; for (const x of $('csw').children) x.style.outline = x === b ? '2px solid var(--ink)' : ''; });
+$('cbody').addEventListener('input', e => { const i = e.target.closest('[data-k]'); if (i) setCor(i.dataset.k, i.value); });
+$('cbody').addEventListener('change', () => coresRows());
+$('cbody').addEventListener('click', e => {
+  const c = e.target.closest('[data-clear]'); if (c) { setCor(c.dataset.clear, ''); coresRows(); return; }
+  const i = e.target.closest('input[type=color]'); if (i && swatch) { e.preventDefault(); setCor(i.dataset.k, swatch); coresRows(); }
+});
+$('c_reset').addEventListener('click', () => { db.cores = {}; renderMap(); zoneView(); coresRows(); });
+$('fc').addEventListener('submit', e => {
+  e.preventDefault(); coresOk = true; $('dc').close();
+  if (JSON.stringify(db.cores) !== JSON.stringify(coresSalvas)) { addLog('cores', 'mapa', null, null); persist(); }
+  renderAll();
+});
+$('dc').addEventListener('close', () => { if (!coresOk) { db.cores = coresSalvas; renderAll(); } });
+
 /* ---------- Histórico ---------- */
 $('bLog').addEventListener('click', () => {
   const sum = x => { const d = x.depois || x.antes; return d ? esc(d.hostname || d.nome || '') : ''; };
@@ -771,11 +848,11 @@ async function boot() {
   if (w && fileOk && w.pendente && w.pendente === baseHash) { ls.set('work', null); notice('Suas alterações foram publicadas. Tudo em dia.'); setTimeout(() => notice(''), 6000); }
   const w2 = ls.get('work');
   if (w2) {
-    db = { hosts: w2.hosts || {}, stacks: w2.stacks || {} }; logArr = w2.log || []; pend = w2.pend || 1;
+    db = { hosts: w2.hosts || {}, stacks: w2.stacks || {}, cores: w2.cores || {} }; logArr = w2.log || []; pend = w2.pend || 1;
     if (fileOk && w2.base !== baseHash) notice('O inventario.json publicado mudou depois que você começou a editar aqui. Antes de publicar, baixe o seu arquivo e compare com o do repositório (git diff), ou clique em Descartar para carregar a versão publicada.');
   } else {
     pend = 0;
-    if (file) { db = fromFile(file); logArr = file.log || []; } else { db = { hosts: {}, stacks: {} }; logArr = []; }
+    if (file) { db = fromFile(file); logArr = file.log || []; } else { db = { hosts: {}, stacks: {}, cores: {} }; logArr = []; }
   }
   if (!fileOk) notice('Não encontrei o inventario.json publicado (ou a página foi aberta direto do disco). As edições ficam neste navegador até você baixar o arquivo e colocá-lo em public/ no repositório.');
   renderAll();
