@@ -1,0 +1,89 @@
+# Collision
+
+Mapa e inventário de rede do Lab 10.64. Cada IP pode ter um host registrado, com hostname, função, MAC, SO, responsável, status e notas. Cada stack /29 pode ter nome, e cada posição da stack pode ter um nome próprio. Toda alteração é salva na hora no Supabase, aparece para os outros usuários em tempo real e fica no histórico, com o autor.
+
+## Estrutura
+
+```
+public/
+  index.html          estrutura da página
+  favicon.svg
+  css/styles.css      estilos (tema claro e escuro)
+  js/config.js        URL e chave pública do Supabase, nome da ferramenta  ← preencha
+  js/db.js            cliente do Supabase (supabase-js via esm.sh, sem build)
+  js/store.js         estado, regras (criar, mover, vincular gerência...), salvamento automático, tempo real, login
+  js/plan.js          plano de endereçamento e validação; módulo puro, sem DOM
+  js/main.js          interface: mapa, zonas, decodificador, tabela, diálogos (ponto de entrada)
+  js/colors.js        cores do mapa (editor e menu do botão direito)
+  js/menu.js          menu de contexto genérico
+  js/icons.js         ícones SVG
+  js/util.js          utilitários de DOM
+supabase/schema.sql   tabelas, segurança (RLS), função de gravação e tempo real
+vercel.json           cabeçalhos (noindex etc.)
+```
+
+## Como os dados são salvos
+
+- **Quando salva:** não há botão de salvar nem de publicar. Cada mudança (host, stack, nome de posição, cor, subtítulo) é gravada assim que você confirma o diálogo ou termina de editar.
+- **Status:** o topo mostra **Salvando…**, **Tudo salvo** ou **Não foi salvo**, com o motivo.
+- **Lote atômico:** alterações feitas em sequência rápida vão juntas, numa única transação (função `aplicar`). Mover um host junto com a gerência dele grava tudo ou nada.
+- **Se o banco recusar:** a tela recarrega o que está gravado, para nunca mostrar algo que não foi salvo.
+- **Tempo real:** quem estiver com a página aberta recebe as mudanças dos outros sem recarregar.
+- **Autor:** o histórico registra o usuário logado (o metadado `nome` ou o e-mail), definido pelo próprio banco.
+
+## Configurar o Supabase (uma vez)
+
+1. Crie um projeto em [supabase.com](https://supabase.com).
+2. Em **SQL Editor → New query**, cole todo o `supabase/schema.sql` e clique em **Run**. O script pode ser rodado de novo sem perder dados.
+3. Em **Authentication → Sign In / Providers**, desative **Allow new users to sign up**, para que só quem você cadastrar consiga entrar.
+4. Em **Authentication → Users → Add user**, crie os usuários com e-mail e senha. Para mostrar um nome no histórico em vez do e-mail, edite o usuário e acrescente em *User metadata*: `{"nome": "Ricardo"}`.
+5. Em **Project Settings → API** (ou no botão **Connect**), copie a *Project URL* e a chave pública (*anon public* ou *publishable*) para `public/js/config.js`.
+
+A chave pública pode ficar no repositório: ela só permite o que as políticas RLS liberam, e o schema libera leitura e escrita apenas para usuários logados. Nunca coloque a chave `service_role` ou a *secret* no site.
+
+## Publicar na Vercel
+
+1. Suba o projeto para um repositório no GitHub.
+2. Na Vercel, vá em **Add New → Project**, importe o repositório e escolha *Framework Preset* **Other**. Não precisa de variáveis nem de build; o `vercel.json` aponta para `public/`.
+
+## Rodar localmente
+
+```
+npx serve public
+```
+
+Depois abra o endereço que aparecer. O login e os dados vêm do mesmo Supabase. Abrir o `index.html` com duplo clique não funciona, porque o navegador bloqueia módulos ES em `file://`.
+
+## Título
+
+O nome da ferramenta, **Collision**, fica em `APP_NAME` no `config.js`. O selo acima dele é um subtítulo livre: clique, escreva e tecle Enter. Ele é salvo para todos.
+
+## Gerência vinculada
+
+Hosts de serviço nas zonas 22 e 23, posições +2 a +6, ganham automaticamente a gerência no espelho: `10.64.22.H` tem a gerência em `10.64.20.H`, e `10.64.23.H` tem em `10.64.21.H`.
+
+- **Ao criar o serviço:** a gerência é criada com o nome `<hostname>-mgmt` e a função do plano (por exemplo, "Gerência: aplicação"). Ela recebe o mesmo status e o mesmo responsável do serviço e guarda no campo `vinculo` o IP do serviço.
+- **Ao editar, mover ou remover o serviço:** a gerência acompanha. MAC, SO, notas e um hostname ou função personalizados na gerência são preservados.
+- **Se já houver um registro no IP de gerência:** ele é vinculado e mantém o nome e os dados que já tinha.
+- **Para não vincular:** desmarque a opção no diálogo do host.
+- **Hosts sem gerência vinculada:** o botão **Vincular gerências** em "Todos os hosts" vincula todos de uma vez.
+- **Onde a gerência aparece:** as zonas .20 e .21 não têm bloco próprio no mapa. Os blocos .22 e .23 indicam onde fica a gerência de cada um, e o botão **Ver gerência** na vista da zona leva até ela.
+- **Nome das stacks 20 e 21:** se a stack não tiver nome próprio, ela usa "Gerência: <nome da stack de serviço>".
+
+## Nomes das posições
+
+Por padrão, cada posição da stack usa o nome do plano: +2 Aplicação, +3 Banco de dados, +4 Worker / jobs, +5 Cópia green, +6 Reserva. Para renomear, clique com o botão direito numa linha da tabela da stack:
+
+- **Renomear nesta stack:** vale só para aquela VLAN, por exemplo "Redis" na 2302 +3.
+- **Renomear em toda a zona:** vira o padrão da zona, por exemplo "Fila" para todo +4 da .23. As stacks que têm nome próprio continuam com ele.
+- **Voltar ao padrão** e **Desfazer o nome da zona** removem a personalização.
+
+A gerência espelhada acompanha: com +3 renomeado para "Redis" na 2302, a 2102 +3 mostra "Gerência: Redis". A função das gerências criadas automaticamente usa o mesmo nome. Os nomes ficam no Supabase, na tabela `config` com a chave `papeis`, e aparecem no histórico.
+
+## Cores
+
+Clique com o botão direito numa camada (Infraestrutura, Serviços, Usuários) ou num bloco para abrir o menu de cores. O menu tem sugestões, **Outra cor…**, voltar ao padrão e, num bloco, **Mudar a camada**. **Todas as cores…** abre o editor completo. Os blocos sem cor própria herdam a da camada, e o texto fica preto ou branco conforme o contraste. Pelo teclado, foque o bloco e use Shift+F10 ou a tecla de menu.
+
+## Mudar o plano
+
+As faixas, os nomes e as regras ficam em `public/js/plan.js`, nos blocos `Z`, `I`, `U`, `SN`, `STN` e `LAY` e na função `ty()`. Para ativar uma reserva, como a classe `.15`, acrescente a entrada correspondente e ajuste `ty()`.
