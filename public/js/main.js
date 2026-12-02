@@ -3,7 +3,7 @@ import { Z, I, U, OFF, L, SUP, SN, STN, LAY, ty, ZS, ACTIVE, ROLE, ipNum, parseI
 import { $, esc, fmt, ago } from './util.js';
 import { APP_NAME } from './config.js';
 import { configured } from './db.js';
-import { state, store, syncMgmt, unlinked, persist, roleLabel, roleOwn, ROLE_MIN, ROLE_MAX, hostsIn, hostsInStack, stackName, nextFreeClass, nextFreeStack, load, watch, owner, addrIndex, hostByName, dependentsOf, macConflicts, presence, unregistered, ONLINE_MIN, onSaveStatus, currentUser, signIn, signOut, onSignedOut } from './store.js';
+import { state, store, syncMgmt, unlinked, persist, roleLabel, roleOwn, ROLE_MIN, ROLE_MAX, hostsIn, hostsInStack, stackName, nextFreeClass, nextFreeStack, suggestExtra, load, watch, owner, addrIndex, hostByName, dependentsOf, macConflicts, presence, unregistered, ONLINE_MIN, onSaveStatus, currentUser, signIn, signOut, onSignedOut } from './store.js';
 import { ic, ICO } from './icons.js';
 import { colorOf, layerColor, textOn, paint, initColors } from './colors.js';
 import { initMenu, openMenu, closeMenu, menuPoint } from './menu.js';
@@ -303,7 +303,7 @@ $('h_mac_hint').addEventListener('click', e => { if (e.target.id === 'h_mac_use'
 function extraRow(e = {}) {
   const div = document.createElement('div');
   div.className = 'xrow';
-  div.innerHTML = `<input class="mono" data-x="ip" value="${esc(e.ip || '')}" placeholder="10.64.16.5" aria-label="IP adicional" autocomplete="off" spellcheck="false">
+  div.innerHTML = `<input class="mono" data-x="ip" value="${esc(e.ip || '')}" placeholder="IP" aria-label="IP adicional" autocomplete="off" spellcheck="false">
     <input data-x="rotulo" value="${esc(e.rotulo || '')}" placeholder="Rótulo (ex.: iDRAC)" aria-label="Rótulo" maxlength="30" autocomplete="off">
     <input class="mono" data-x="mac" value="${esc(e.mac || '')}" placeholder="MAC (opcional)" aria-label="MAC deste IP" autocomplete="off" spellcheck="false">
     <button class="btn ghost sm" type="button" data-xdel aria-label="Remover este IP">Remover</button>
@@ -331,7 +331,12 @@ function extrasHints() {
     if (r.dataset.merge && r.dataset.merge !== p.ip) delete r.dataset.merge;   // IP mudou: cancela a incorporação
   }
 }
-$('h_add_ip').addEventListener('click', () => { const r = extraRow(); $('h_extras').append(r); r.querySelector('input').focus(); });
+$('h_add_ip').addEventListener('click', () => {
+  const usados = [parseIP($('h_ip').value).ip, ...[...$('h_extras').querySelectorAll('[data-x=ip]')].map(i => parseIP(i.value).ip)].filter(Boolean);
+  const r = extraRow({ ip: suggestExtra($('h_ip').value, usados) });
+  $('h_extras').append(r); extrasHints();
+  const ip = r.querySelector('[data-x=ip]'); ip.focus(); ip.select();   // sugestão pronta; digitar substitui
+});
 $('h_extras').addEventListener('click', e => {
   const row = e.target.closest('.xrow'); if (!row) return;
   if (e.target.closest('[data-xdel]')) { row.remove(); extrasHints(); return; }
@@ -365,6 +370,8 @@ $('fh').addEventListener('submit', async e => {
   e.preventDefault();
   const b = Object.fromEntries(['ip', 'hostname', 'apelido', 'funcao', 'mac', 'so', 'responsavel', 'status', 'notas'].map(k => [k, $('h_' + k).value]));
   b.maquina = machineValue();
+  const incompleta = [...$('h_extras').querySelectorAll('.xrow')].some(r => !xval(r, 'ip') && (xval(r, 'rotulo') || xval(r, 'mac')));
+  if (incompleta) { $('h_err').textContent = 'Há um IP adicional com rótulo ou MAC, mas sem IP. Preencha o IP ou remova a linha.'; return; }
   b.extras = extrasValue();
   b.incorporar = mergeValue();
   const inc = b.incorporar.map(ip => state.db.hosts[ip]?.hostname).filter(Boolean);
@@ -493,7 +500,7 @@ $('sair').addEventListener('click', async () => { await signOut(); });
 
 async function start() {
   try { await load(); } catch (err) { notice('Não consegui ler o banco: ' + err.message); return; }
-  notice(''); colors.sync(); renderAll();
+  notice(state.schemaOld?.length ? `O banco está desatualizado (faltam as colunas ${state.schemaOld.join(', ')}): rode o supabase/schema.sql novo no SQL Editor do Supabase. Até lá, esses campos não são salvos.` : ''); colors.sync(); renderAll();
   $('status').className = 'status salvo'; $('saveT').textContent = SAVE_TEXT.salvo;
   if (!watching) { watching = true; watch(() => { colors.sync(); renderAll(); }); }
 }
