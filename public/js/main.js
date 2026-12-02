@@ -215,12 +215,18 @@ function renderInv() {
     const orphan = h.vinculo ? `↳ gerência de <button class="lnk" type="button" data-go="${esc(h.vinculo)}">${esc(h.vinculo)}</button>` : '';
     const deps = dependentsOf(h.ip).filter(x => !x.vinculo);   // gerências acompanham o serviço; não contam
     const maq = h.maquina ? `em ${hostLink(h.maquina)}` : deps.length ? `hospeda ${deps.length}: ${deps.slice(0, 3).map(x => esc(x.hostname)).join(', ')}${deps.length > 3 ? '…' : ''}` : '';
-    const xs = (h.extras || []).map(e => `<br><small class="nowrap">${dot(e.ip)}<button class="lnk" type="button" data-go="${esc(e.ip)}">${esc(e.ip)}</button>${e.rotulo ? ' · ' + esc(e.rotulo) : ''}</small>`).join('');
-    return `<tr><td class="mono nowrap">${dot(h.ip)}<button class="lnk" type="button" data-go="${esc(h.ip)}" title="Ver no mapa">${esc(h.ip)}</button>${xs}</td>
+    // IP, VLAN e MAC em linhas de altura fixa: a linha N de cada coluna é sempre do mesmo endereço.
+    const ex = h.extras || [];
+    const ln = (html, extra) => `<div class="ln${extra ? ' sm' : ''}">${html}</div>`;
+    const ipCol = ln(`${dot(h.ip)}<button class="lnk" type="button" data-go="${esc(h.ip)}" title="Ver no mapa">${esc(h.ip)}</button>`)
+      + ex.map(e => ln(`${dot(e.ip)}<button class="lnk" type="button" data-go="${esc(e.ip)}">${esc(e.ip)}</button>${e.rotulo ? ' · ' + esc(e.rotulo) : ''}`, 1)).join('');
+    const vlanCol = ln(p.vlan) + ex.map(e => ln(parseIP(e.ip).vlan, 1)).join('');
+    const macCol = ln(`${esc(h.mac) || '—'}${macWarn(h)}`) + ex.map(e => ln(esc(e.mac || '') || '—', 1)).join('');
+    return `<tr><td class="mono">${ipCol}</td>
       <td><b>${esc(h.hostname)}</b>${alias(h)}${mLine ? `<br><small class="nowrap">${mLine}</small>` : ''}</td>
       <td>${esc(h.funcao)}${sub(esc(h.so))}${sub(maq)}${sub(orphan)}</td>
-      <td class="n">${p.vlan}${m ? sub(parseIP(m.ip).vlan) : ''}</td>
-      <td class="mono">${esc(h.mac)}${macWarn(h)}${m?.mac ? sub(esc(m.mac)) : ''}${(h.extras || []).filter(e => e.mac).map(e => sub(`${esc(e.rotulo || e.ip)}: ${esc(e.mac)}`)).join('')}</td>
+      <td class="n">${vlanCol}${m ? ln(`<span title="VLAN da gerência">↳ ${parseIP(m.ip).vlan}</span>`, 1) : ''}</td>
+      <td class="mono">${macCol}${m?.mac ? ln(`<span title="MAC da gerência ${esc(m.ip)}">↳ ${esc(m.mac)}</span>`, 1) : ''}</td>
       <td>${esc(h.responsavel)}</td><td>${pill(h)}</td>
       <td><small>${fmt(h.atualizado)}<br>${esc(h.por)}</small></td><td class="act">${editBtn(h.ip)}</td></tr>`;
   }).join('') : `<tr><td colspan="9" class="note">${all.length ? 'Nenhum host bate com o filtro.' : 'Inventário vazio. Clique numa stack ou classe no mapa e use “Registrar”.'}</td></tr>`;
