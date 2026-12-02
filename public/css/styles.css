@@ -124,7 +124,6 @@ dialog h2{margin:0}
 .acts .sp{margin-right:auto}
 .ferr{min-height:0}
 .c small.mg{display:flex;align-items:center;gap:5px;margin-top:3px;opacity:.8}
-.c small.mg::before{content:'';width:10px;height:10px;border:1.5px solid currentColor;border-radius:2px;flex:none}
 .crow{display:grid;grid-template-columns:minmax(0,1fr) 52px auto;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid var(--rule)}
 .crow.blk{padding-left:22px}
 .crow.lay>span{font-weight:700}
