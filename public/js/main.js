@@ -16,7 +16,7 @@ const roleText = (z, i, f) => { const l = roleLabel(z, i, f); return roleOwn(z, 
 function tile(t) {
   const k = ty(t), rv = !ACTIVE(k), n = hostsIn(t).length, c = rv ? '' : colorOf(t);
   const vl = (k === 'svc' || k === 'mgz') ? `VLAN ${t}00–${t}31` : rv ? `VLAN ${t} (reserva)` : `VLAN ${t}`;
-  const mg = (t === 22 || t === 23) ? `<small class="mg">gerência em .${t - 2} · ${hostsIn(t - 2).length}/160</small>` : '';
+  const mg = (t === 22 || t === 23) ? `<small class="mg">${ic('pulse', 14)}gerência em .${t - 2} · ${hostsIn(t - 2).length}/160</small>` : '';
   return `<li><button class="c ${k}" data-t="${t}" style="${paint(c)}" aria-label="10.64.${t}.0/24, ${SN[t]}">${ic(rv ? 'plus' : (ICO[t] || 'plus'), 24)}<span><b>.${t}</b> ${SN[t]}<small>${vl}${rv ? '' : ` · ${n}/${CAP(t)} hosts`}</small>${mg}</span></button></li>`;
 }
 const tileOf = t => t === 20 ? 22 : t === 21 ? 23 : t;   // gerência acende o bloco do serviço
@@ -250,6 +250,7 @@ function renderAll() {
   renderMap(); pick(sel);
   renderInv();
   renderRede();
+  renderLog();
   if (lastQ) run(lastQ, false);
   renderTitle();
   $('who').textContent = state.user ? state.user.nome : '';
@@ -340,11 +341,17 @@ $('s_del').addEventListener('click', async () => {
 
 
 /* ---------- Histórico ---------- */
-$('bLog').addEventListener('click', () => {
+// O botão abre e fecha a lista; aberta, ela acompanha as alterações (renderAll chama renderLog).
+let logOpen = false;
+const LOG_NOTE = '<p class="note">Mostra quem criou, editou, moveu ou removeu cada registro.</p>';
+function renderLog() {
+  $('bLog').textContent = logOpen ? 'Ocultar histórico' : 'Mostrar histórico';
+  $('bLog').setAttribute('aria-expanded', logOpen);
+  if (!logOpen) { $('logw').innerHTML = LOG_NOTE; return; }
   const sum = x => { const d = x.depois || x.antes; return d ? esc(d.hostname || d.nome || '') : ''; };
-  $('logw').innerHTML = state.log.length ? `<table><thead><tr><th>Quando</th><th>Quem</th><th>Ação</th><th>Alvo</th><th>Registro</th></tr></thead><tbody>${state.log.slice(0, 200).map(x => `<tr><td style="white-space:nowrap">${fmt(x.em)}</td><td>${esc(x.por)}</td><td>${esc(x.acao)}</td><td class="mono">${esc(x.alvo)}</td><td>${sum(x)}${x.antes && x.depois && x.antes.hostname && x.antes.hostname !== x.depois.hostname ? ` <small>(era ${esc(x.antes.hostname)})</small>` : ''}</td></tr>`).join('')}</tbody></table>` : '<p class="note">Nenhuma alteração ainda.</p>';
-  $('bLog').textContent = 'Atualizar';
-});
+  $('logw').innerHTML = state.log.length ? `<table><thead><tr><th>Quando</th><th>Quem</th><th>Ação</th><th>Alvo</th><th>Registro</th></tr></thead><tbody>${state.log.slice(0, 200).map(x => `<tr><td class="nowrap">${fmt(x.em)}</td><td>${esc(x.por)}</td><td>${esc(x.acao)}</td><td class="mono">${esc(x.alvo)}</td><td>${sum(x)}${x.antes && x.depois && x.antes.hostname && x.antes.hostname !== x.depois.hostname ? ` <small>(era ${esc(x.antes.hostname)})</small>` : ''}</td></tr>`).join('')}</tbody></table>` : '<p class="note">Nenhuma alteração ainda.</p>';
+}
+$('bLog').addEventListener('click', () => { logOpen = !logOpen; renderLog(); });
 
 document.addEventListener('click', e => { const c = e.target.closest('[data-close]'); if (c) c.closest('dialog').close(); });
 
