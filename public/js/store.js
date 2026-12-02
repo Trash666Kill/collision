@@ -232,6 +232,20 @@ export const hostsIn = t => [...addrIndex().values()].filter(a => parseIP(a.ip).
 export const hostsInStack = (t, i) => [...addrIndex().values()].filter(a => { const p = parseIP(a.ip); return p.t === t && p.stack === i; });
 export const stackName = v => { const t = Math.floor(v / 100), own = state.db.stacks[v]?.nome || STN[v]; if (own || !(t === 20 || t === 21)) return own || ''; const svc = state.db.stacks[v + 200]?.nome || STN[v + 200]; return svc ? 'Gerência: ' + svc : ''; };
 export const nextFreeClass = t => { const idx = addrIndex(); for (let h = 2; h < 255; h++) if (!idx.has(`10.64.${t}.${h}`)) return `10.64.${t}.${h}`; return null; };
+// Sugestão para um novo IP adicional do host `principal`. `usados` = IPs já ocupados no diálogo.
+// Ordem: iDRAC espelhada em Out-of-Band (.16, mesmo último octeto) para hosts de infraestrutura;
+// depois posições livres da mesma stack; depois a mesma classe /24; por fim, Out-of-Band.
+export function suggestExtra(principal, usados = []) {
+  const p = parseIP(principal); if (p.err || p.s !== 64) return '';
+  const idx = addrIndex(), taken = new Set(usados);
+  const free = ip => !checkHostIP(ip).err && !idx.has(ip) && !taken.has(ip);
+  const cands = [];
+  if (p.t === 14 || p.t === 17) cands.push(`10.64.16.${p.h}`);
+  if (p.zone) for (let f = 2; f <= 6; f++) cands.push(`10.64.${p.t}.${p.stack * 8 + f}`);
+  else for (let h = 2; h < 255; h++) cands.push(`10.64.${p.t}.${h}`);
+  if (p.t !== 16) for (let h = 2; h < 255; h++) cands.push(`10.64.16.${h}`);
+  return cands.find(free) || '';
+}
 export const nextFreeStack = t => { for (let i = 0; i < 32; i++) if (!stackName(t * 100 + i) && !hostsInStack(t, i).length) return i; return null; };
 
 
@@ -247,6 +261,8 @@ export async function load() {
     rows(sb.from('presenca').select('ip, visto, mac')),
   ]);
   const cfg = Object.fromEntries(config.map(c => [c.chave, c.valor]));
+  const faltam = hosts.length ? ['apelido', 'maquina', 'extras'].filter(c => !(c in hosts[0])) : [];
+  state.schemaOld = faltam;   // colunas que o banco ainda não tem: o schema.sql novo não foi rodado
   state.db = {
     hosts: Object.fromEntries(hosts.map(h => [h.ip, h])),
     stacks: Object.fromEntries(stacks.map(s => [s.vlan, s])),
