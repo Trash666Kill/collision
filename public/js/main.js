@@ -174,14 +174,38 @@ $('chips').innerHTML = ['10.64.22.18', '2231', '10.64.20.250', '1200', '10.64.13
 $('chips').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { $('q').value = b.dataset.q; run(b.dataset.q); } });
 
 /* ---------- Tabela geral ---------- */
+// Gerência vinculada a um serviço existente: aparece embaixo do serviço, não numa linha própria.
+const mgmtOf = h => { const m = mgmtIP(h.ip), r = m && state.db.hosts[m]; return r?.vinculo === h.ip ? r : null; };
+const isNested = h => !!h.vinculo && state.db.hosts[h.vinculo] && mgmtOf(state.db.hosts[h.vinculo]) === h;
+const sub = t => t ? `<br><small>${t}</small>` : '';
+
 function renderInv() {
   const q = $('fq').value.trim().toLowerCase(), fl = $('fl').value, fs = $('fs').value;
   const all = Object.values(state.db.hosts).sort((a, b) => ipNum(a.ip) - ipNum(b.ip));
-  const rows = all.filter(h => { const p = parseIP(h.ip); if (fl && layerOf(p.t) !== fl) return false; if (fs && h.status !== fs) return false; if (!q) return true; return [h.ip, h.hostname, h.funcao, h.mac, h.so, h.responsavel, h.notas, h.vinculo, String(p.vlan)].some(x => String(x || '').toLowerCase().includes(q)); });
-  const by = s => all.filter(h => h.status === s).length, nu = unlinked().length;
+  const main = all.filter(h => !isNested(h)), nested = all.length - main.length;
+  const text = h => [h.ip, h.hostname, h.funcao, h.mac, h.so, h.responsavel, h.notas, h.vinculo, String(parseIP(h.ip).vlan)];
+  const hit = h => text(h).some(x => String(x || '').toLowerCase().includes(q));
+  const rows = main.filter(h => {
+    if (fl && layerOf(parseIP(h.ip).t) !== fl) return false;
+    if (fs && h.status !== fs) return false;
+    const m = mgmtOf(h);
+    return !q || hit(h) || (m && hit(m));   // buscar pela gerência também encontra o serviço
+  });
+  const by = s => main.filter(h => h.status === s).length, nu = unlinked().length;
   $('bLink').hidden = !nu; $('bLink').textContent = `Vincular gerências (${nu})`;
-  $('invl').textContent = `${all.length} hosts registrados · ${by('ativo')} ativos · ${by('reservado')} reservados · ${by('desativado')} desativados` + (rows.length !== all.length ? ` · mostrando ${rows.length}` : '');
-  $('invb').innerHTML = rows.length ? rows.map(h => { const p = parseIP(h.ip); return `<tr><td class="mono"><button class="lnk" type="button" data-go="${esc(h.ip)}" title="Ver no mapa">${esc(h.ip)}</button></td><td><b>${esc(h.hostname)}</b></td><td>${esc(h.funcao)}${h.so ? `<br><small>${esc(h.so)}</small>` : ''}${h.vinculo ? `<br><small>↳ gerência de <button class="lnk" type="button" data-go="${esc(h.vinculo)}">${esc(h.vinculo)}</button></small>` : ''}</td><td class="n">${p.vlan}</td><td class="mono">${esc(h.mac)}</td><td>${esc(h.responsavel)}</td><td><span class="pill ${esc(h.status)}">${esc(h.status)}</span></td><td><small>${fmt(h.atualizado)}<br>${esc(h.por)}</small></td><td class="act">${editBtn(h.ip)}</td></tr>`; }).join('') : `<tr><td colspan="9" class="note">${all.length ? 'Nenhum host bate com o filtro.' : 'Inventário vazio. Clique em uma stack ou classe no mapa e use “Registrar”, ou importe um CSV.'}</td></tr>`;
+  $('invl').textContent = `${main.length} hosts registrados` + (nested ? ` + ${nested} gerência${nested > 1 ? 's' : ''} vinculada${nested > 1 ? 's' : ''}` : '') + ` · ${by('ativo')} ativos · ${by('reservado')} reservados · ${by('desativado')} desativados` + (rows.length !== main.length ? ` · mostrando ${rows.length}` : '');
+  $('invb').innerHTML = rows.length ? rows.map(h => {
+    const p = parseIP(h.ip), m = mgmtOf(h);
+    const mLine = m ? `↳ <button class="lnk" type="button" data-go="${esc(m.ip)}" title="Ver no mapa">${esc(m.ip)}</button> · ${esc(m.hostname)} · <button class="lnk" type="button" data-edit="${esc(m.ip)}">editar</button>` : '';
+    const orphan = h.vinculo ? `↳ gerência de <button class="lnk" type="button" data-go="${esc(h.vinculo)}">${esc(h.vinculo)}</button>` : '';
+    return `<tr><td class="mono"><button class="lnk" type="button" data-go="${esc(h.ip)}" title="Ver no mapa">${esc(h.ip)}</button></td>
+      <td><b>${esc(h.hostname)}</b>${mLine ? `<br><small class="nowrap">${mLine}</small>` : ''}</td>
+      <td>${esc(h.funcao)}${sub(esc(h.so))}${sub(orphan)}</td>
+      <td class="n">${p.vlan}${m ? sub(parseIP(m.ip).vlan) : ''}</td>
+      <td class="mono">${esc(h.mac)}${m?.mac ? sub(esc(m.mac)) : ''}</td>
+      <td>${esc(h.responsavel)}</td><td>${pill(h)}</td>
+      <td><small>${fmt(h.atualizado)}<br>${esc(h.por)}</small></td><td class="act">${editBtn(h.ip)}</td></tr>`;
+  }).join('') : `<tr><td colspan="9" class="note">${all.length ? 'Nenhum host bate com o filtro.' : 'Inventário vazio. Clique numa stack ou classe no mapa e use “Registrar”.'}</td></tr>`;
 }
 ['fq', 'fl', 'fs'].forEach(id => $(id).addEventListener('input', renderInv));
 $('bLink').addEventListener('click', () => { const n = store.linkAll(); renderAll(); notice(`${n} gerência(s) vinculada(s).`); setTimeout(() => notice(''), 5000); });
