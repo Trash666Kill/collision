@@ -1,5 +1,5 @@
 // Interface: mapa, vista de zona/stack, decodificador, tabela, diálogos e histórico.
-import { Z, I, U, OFF, L, SUP, SN, STN, LAY, ty, ZS, ACTIVE, ROLE, ipNum, parseIP, checkHostIP, cleanHost, cleanStack, mgmtIP, layerOf, CAP } from './plan.js';
+import { Z, I, U, OFF, L, SUP, SN, STN, LAY, ty, ZS, ACTIVE, ROLE, ipNum, parseIP, checkHostIP, cleanHost, cleanStack, mgmtIP, layerOf, CAP, redeDe } from './plan.js';
 import { $, esc, fmt, ago } from './util.js';
 import { APP_NAME } from './config.js';
 import { configured } from './db.js';
@@ -246,14 +246,16 @@ function renderInv() {
 
 /* ---------- Exportar CSV ---------- */
 const LAYER_NAME = { inf: 'Infraestrutura', svc: 'Serviços', usr: 'Usuários' };
-const CSV_HEAD = ['IP', 'Hostname', 'Apelido', 'Função', 'Camada', 'Faixa / stack', 'VLAN', 'MAC', 'Sistema / modelo', 'Responsável', 'Status',
+const CSV_HEAD = ['IP', 'Máscara', 'Prefixo', 'Rede', 'Gateway', 'Broadcast', 'Hostname', 'Apelido', 'Função', 'Camada', 'Faixa / stack', 'VLAN', 'MAC', 'Sistema / modelo', 'Responsável', 'Status',
   'Gerência (IP)', 'Gerência de', 'Máquina física (IP)', 'Máquina física (hostname)', 'IPs adicionais', 'Na rede', 'Visto pelo agente', 'Notas', 'Atualizado em', 'Atualizado por'];
 function csvRow(h) {
   const p = parseIP(h.ip), m = mgmtOf(h), pr = presence(h.ip);
   const faixa = ZS(p.t) ? (stackName(p.vlan) || `Stack ${String(p.stack).padStart(2, '0')}`) : (SN[p.t] || '');
-  const extras = (h.extras || []).map(e => [e.ip, e.rotulo, e.mac].filter(Boolean).join(' ')).join(' | ');
+  const n = redeDe(h.ip) || {};
+  // IPs adicionais com o prefixo de cada um (podem estar em outra sub-rede): 10.64.16.10/24 iDRAC a4:bb:…
+  const extras = (h.extras || []).map(e => [e.ip + (redeDe(e.ip) ? '/' + redeDe(e.ip).prefixo : ''), e.rotulo, e.mac].filter(Boolean).join(' ')).join(' | ');
   const naRede = !state.agente ? '' : !pr ? 'nunca visto' : pr.online ? 'sim' : 'não';
-  return [h.ip, h.hostname, h.apelido, h.funcao, LAYER_NAME[layerOf(p.t)] || '', faixa, p.vlan, h.mac, h.so, h.responsavel, h.status,
+  return [h.ip, n.mascara, n.prefixo ? '/' + n.prefixo : '', n.rede, n.gateway, n.broadcast, h.hostname, h.apelido, h.funcao, LAYER_NAME[layerOf(p.t)] || '', faixa, p.vlan, h.mac, h.so, h.responsavel, h.status,
     m?.ip || '', h.vinculo || '', h.maquina || '', state.db.hosts[h.maquina]?.hostname || '', extras, naRede, stamp(pr?.visto), h.notas, stamp(h.atualizado), h.por];
 }
 $('bCsv').addEventListener('click', () => {
