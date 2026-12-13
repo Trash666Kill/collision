@@ -50,6 +50,17 @@ export function parseIP(ip) {
   return { ...p, zone: false, vlan: t };
 }
 
+// Sub-rede do IP pelo plano: /29 nas faixas em stacks, /24 nas classes.
+// { prefixo: 29, mascara: '255.255.255.248', rede: '10.64.22.0/29', gateway: '10.64.22.1', broadcast: '10.64.22.7' }
+export function redeDe(ip) {
+  const p = parseIP(ip);
+  if (p.err) return null;
+  const prefixo = p.zone ? 29 : 24, base = p.zone ? p.h & ~7 : 0, fim = p.zone ? base + 7 : 255;
+  const mask = (0xffffffff << (32 - prefixo)) >>> 0;
+  const a = `10.${p.s}.${p.t}.`;
+  return { prefixo, mascara: [24, 16, 8, 0].map(n => (mask >>> n) & 255).join('.'), rede: `${a}${base}/${prefixo}`, gateway: a + (base + 1), broadcast: a + fim };
+}
+
 // Um IP pode receber um host? Bloqueia rede, gateway, broadcast e faixas não ativadas.
 export function checkHostIP(ip) {
   const p = parseIP(ip);
